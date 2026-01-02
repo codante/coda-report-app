@@ -19,6 +19,9 @@ with st.sidebar:
     )
     
     if uploaded_file is not None:
+        if uploaded_file.size > 100 * 1024 * 1024:
+            st.error("文件过大，请上传小于 100MB 的文件")
+            st.stop()                
         try:
             # 根据文件类型读取
             if uploaded_file.name.endswith('.csv'):
@@ -46,7 +49,11 @@ df = st.session_state.df
 if df is None:
     st.info("👆 请在左侧上传 CSV 或 Excel 文件开始使用")
 else:
-    # === 数据总览卡片区 ===
+    # 插入以下代码（在第 48 行后，第 49 行前）
+    # 查找数值列（只查找一次）
+    numeric_cols = df.select_dtypes(include=['number']).columns.tolist()
+    
+    # === 数据总览卡片区 ===  # 原来的第 49 行
     st.subheader("📈 数据总览")
     col1, col2, col3 = st.columns(3)
     
@@ -57,18 +64,26 @@ else:
         st.metric("总列数", len(df.columns))
     
     with col3:
-        # 查找第一个数值列
-        numeric_cols = df.select_dtypes(include=['int64', 'float64']).columns.tolist()
         if numeric_cols:
             avg_value = df[numeric_cols[0]].mean()
-            st.metric(f"{numeric_cols[0]} 平均值", f"{avg_value:.2f}")
+            if pd.isna(avg_value):
+                st.metric("数值列平均值", "N/A")
+            else:
+                st.metric(f"{numeric_cols[0]} 平均值", f"{avg_value:.2f}")
         else:
             st.metric("数值列平均值", "N/A")
     
     st.divider()
     
-    # === 趋势图 ===
-    st.subheader("📉 趋势图")
+    # 插入以下代码（在第 68 行后，第 70 行前）
+    # 如果平均值为 NaN，跳过图表和导出区域
+    if numeric_cols and df[numeric_cols[0]].dropna().empty:
+        st.warning("⚠️ 数值列全为空，无法绘制趋势图")
+    elif not numeric_cols:
+        st.warning("⚠️ 未找到数值列，无法绘制趋势图")
+    else:
+        # === 趋势图 ===  # 原来的第 70 行
+        st.subheader("📉 趋势图")
     
     # 查找日期列
     date_col = None
@@ -80,11 +95,7 @@ else:
         except:
             continue
     
-    # 查找数值列
-    numeric_cols = df.select_dtypes(include=['int64', 'float64']).columns.tolist()
     
-    if not numeric_cols:
-        st.warning("⚠️ 未找到数值列，无法绘制趋势图")
     else:
         try:
             # 准备数据
@@ -113,6 +124,7 @@ else:
             
         except Exception as e:
             st.error(f"⚠️ 绘图失败: {str(e)}")
+        
 
 # ===== 底部导出按钮 =====
 st.divider()
